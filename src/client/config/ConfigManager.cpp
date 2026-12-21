@@ -39,6 +39,7 @@ ConfigManager::ConfigManager() {
 bool ConfigManager::loadMaster() {
     loadedConfig = masterConfig;
     const auto error = masterConfig->load();
+    if (!masterConfig->canSave()) saveFailed = true;
     if (!error || masterConfig->wasRecovered()) return true;
     masterWritable = false;
     saveFailed = true;
@@ -97,13 +98,12 @@ bool ConfigManager::saveTo(std::wstring const& name) {
         return false;
     std::filesystem::path path = getUserPath() / (name + L".json");
 
-    for (auto& cfg : items) {
-        if (path == cfg->getPath()) {
-            return save(cfg);
-        }
-    }
-
+    if (loadedConfig && path == loadedConfig->getPath()) return saveCurrentConfig();
     auto cfg = std::make_shared<Config>(path);
+    if (cfg->load()) {
+        saveFailed = true;
+        return false;
+    }
     return save(cfg);
 }
 
@@ -111,10 +111,10 @@ bool ConfigManager::loadUserConfig(std::wstring const& name) {
     if (name.empty() || name == L"." || name == L".." || name.find_first_of(L"/\\:") != std::wstring::npos)
         return false;
     auto path = getUserPath() / name;
-    if (!std::filesystem::exists(path)) path += ".json";
-    if (!std::filesystem::exists(path)) {
-        return false;
-    }
+    // Backups must never become the active save target.
+    if (_wcsicmp(path.extension().c_str(), L".json") != 0) path += ".json";
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) return false;
     auto config = std::make_shared<Config>(path);
     return load(std::move(config));
 }
@@ -125,11 +125,13 @@ std::filesystem::path ConfigManager::getUserPath() {
 
 bool ConfigManager::load(std::shared_ptr<Config> cfg) {
     if (cfg->load()) return false;
+    if (!cfg->canSave()) saveFailed = true;
     loadedConfig = std::move(cfg);
     return true;
 }
 
 bool ConfigManager::save(std::shared_ptr<Config> cfg) {
+    std::lock_guard lock(mutex);
     if (!cfg || (!masterWritable && cfg->getPath() == masterConfig->getPath())) {
         saveFailed = true;
         return false;

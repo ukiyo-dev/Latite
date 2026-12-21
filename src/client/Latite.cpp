@@ -573,7 +573,7 @@ void Latite::threadsafeInit() {
 #elif defined(LATITE_DEBUG)
     auto ws = util::StrToWStr("Latite Client [DEBUG] " + gameVersion + " " + vstr + "/" + getBuildTimestamp());
 #else
-    auto ws = util::StrToWStr("Latite Community 26.70.1 | " + vstr);
+    auto ws = util::StrToWStr("Latite Community 26.70.2 | " + vstr);
 #endif
 
     SetWindowTextW(SDK::GameCore::get()->hwnd, ws.c_str());

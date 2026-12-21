@@ -19,10 +19,12 @@ public:
 
     [[nodiscard]] std::vector<std::shared_ptr<SettingGroup>> getOutput() noexcept;
     [[nodiscard]] bool wasRecovered() const noexcept { return recovered; }
+    [[nodiscard]] bool canSave() const noexcept { return writable; }
     [[nodiscard]] std::filesystem::path getPath() { return path; }
 
 private:
-    std::vector<std::shared_ptr<SettingGroup>> groups;
+    std::optional<std::string> original;
+    bool writable = false;
     std::vector<std::shared_ptr<SettingGroup>> out;
     bool recovered = false;
     std::filesystem::path path;

@@ -741,7 +741,7 @@
         "client.textmodule.jitterDisplay.desc": "Estimates variation in packet arrival intervals.",
         "client.module.functionKeyBlocker.name": "Function Key Blocker",
         "client.module.functionKeyBlocker.desc": "Blocks F1–F12 during gameplay, except F11 and the menu and module keys.",
-        "client.config.saveFailed": "Could not save settings. Check file permissions and free space.",
+        "client.config.saveFailed": "Settings not saved. Check for external changes, write permissions and free disk space.",
         "client.config.recovered": "Damaged settings backed up. Defaults are active."
     }
 }

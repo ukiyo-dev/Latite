@@ -145,6 +145,10 @@ struct ColorValue {
         isChroma = js["isChroma"].get<bool>();
         if (isChroma) {
             numColors = js["numColors"].get<int>();
+            if (js.contains("chromaSpeed") && js["chromaSpeed"].is_number())
+                chromaSpeed = js["chromaSpeed"].get<float>();
+            if (js.contains("chromaDirection") && js["chromaDirection"].is_number())
+                chromaDirection = js["chromaDirection"].get<float>();
             if (numColors >= 2) color2.get(js["color2"]);
             if (numColors >= 3) color3.get(js["color3"]);
         }
