@@ -37,7 +37,12 @@ ConfigManager::ConfigManager() {
 }
 
 bool ConfigManager::loadMaster() {
-    return load(masterConfig);
+    loadedConfig = masterConfig;
+    const auto error = masterConfig->load();
+    if (!error || masterConfig->wasRecovered()) return true;
+    masterWritable = false;
+    saveFailed = true;
+    return false;
 }
 
 void ConfigManager::applyLanguageConfig(std::string_view languageSettingName) {
@@ -88,6 +93,8 @@ bool ConfigManager::saveCurrentConfig() {
 }
 
 bool ConfigManager::saveTo(std::wstring const& name) {
+    if (name.empty() || name == L"." || name == L".." || name.find_first_of(L"/\\:") != std::wstring::npos)
+        return false;
     std::filesystem::path path = getUserPath() / (name + L".json");
 
     for (auto& cfg : items) {
@@ -101,6 +108,8 @@ bool ConfigManager::saveTo(std::wstring const& name) {
 }
 
 bool ConfigManager::loadUserConfig(std::wstring const& name) {
+    if (name.empty() || name == L"." || name == L".." || name.find_first_of(L"/\\:") != std::wstring::npos)
+        return false;
     auto path = getUserPath() / name;
     if (!std::filesystem::exists(path)) path += ".json";
     if (!std::filesystem::exists(path)) {
@@ -115,13 +124,16 @@ std::filesystem::path ConfigManager::getUserPath() {
 }
 
 bool ConfigManager::load(std::shared_ptr<Config> cfg) {
-    loadedConfig = cfg;
-    auto res = cfg->load();
-    if (res != std::nullopt) return false;
+    if (cfg->load()) return false;
+    loadedConfig = std::move(cfg);
     return true;
 }
 
 bool ConfigManager::save(std::shared_ptr<Config> cfg) {
+    if (!cfg || (!masterWritable && cfg->getPath() == masterConfig->getPath())) {
+        saveFailed = true;
+        return false;
+    }
     std::vector<SettingGroup*> groups = {};
     groups.push_back(&Latite::getSettings());
 
@@ -129,6 +141,10 @@ bool ConfigManager::save(std::shared_ptr<Config> cfg) {
         groups.push_back(mod->settings.get());
     });
 
-    auto res = cfg->save(groups);
-    return res == std::nullopt;
+    if (auto error = cfg->save(groups)) {
+        Logger::Warn("Failed to save {} (error {})", cfg->getPath().filename().string(), *error);
+        saveFailed = true;
+        return false;
+    }
+    return true;
 }

@@ -20,6 +20,7 @@
 #include <type_traits>
 #include <cwctype>
 #include <cmath>
+#include <numbers>
 
 #ifdef min
 #undef min
@@ -37,6 +38,33 @@ float calcAnim = 0.f;
 
 namespace {
     static constexpr float setting_height_relative = 0.0168f; // 0.0168
+
+    ComPtr<ID2D1PathGeometry> createFavoriteStar(ID2D1Factory& factory) {
+        ComPtr<ID2D1PathGeometry> geometry;
+        ComPtr<ID2D1GeometrySink> sink;
+        ThrowIfFailed(factory.CreatePathGeometry(geometry.GetAddressOf()));
+        ThrowIfFailed(geometry->Open(sink.GetAddressOf()));
+
+        std::array<D2D1_POINT_2F, 10> points {};
+        for (size_t i = 0; i < points.size(); ++i) {
+            const float angle = std::numbers::pi_v<float> * static_cast<float>(i) / 5.f;
+            const float radius = i % 2 == 0 ? 1.f : 0.56f;
+            points[i] = { std::sin(angle) * radius, -std::cos(angle) * radius + 0.08f };
+        }
+
+        auto corner = [&](size_t i, size_t neighbor) {
+            return D2D1::Point2F(std::lerp(points[i].x, points[neighbor].x, 0.20f),
+                                 std::lerp(points[i].y, points[neighbor].y, 0.20f));
+        };
+        sink->BeginFigure(corner(0, points.size() - 1), D2D1_FIGURE_BEGIN_FILLED);
+        for (size_t i = 0; i < points.size(); ++i) {
+            if (i != 0) sink->AddLine(corner(i, i - 1));
+            sink->AddQuadraticBezier(D2D1::QuadraticBezierSegment(points[i], corner(i, (i + 1) % points.size())));
+        }
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        ThrowIfFailed(sink->Close());
+        return geometry;
+    }
 
     std::wstring lowercase(std::wstring text) {
         std::ranges::transform(text, text.begin(), [](wchar_t ch) {
@@ -85,6 +113,14 @@ namespace {
     }
 }
 
+bool ClickGUI::ModuleLike::isLess(ModuleLike const& a, ModuleLike const& b) {
+    const bool aFavorite = a.mod && a.mod->isFavorite();
+    const bool bFavorite = b.mod && b.mod->isFavorite();
+    if (aFavorite != bFavorite) return aFavorite;
+    if (a.isMarketScript != b.isMarketScript) return a.isMarketScript;
+    return a.name < b.name;
+}
+
 ClickGUI::ClickGUI() {
     Latite::get().addTextBox(&this->searchTextBox);
 
@@ -113,7 +149,35 @@ void ClickGUI::onRender(Event&) {
     static std::vector<ModuleLike> mods = {};
 
     static size_t lastCount = 0;
-    static size_t marketScriptCount = 0;
+    {
+        auto scn = Latite::getScreenManager().getActiveScreen();
+        if (!isActive() && (calcAnim < 0.03f)) {
+            calcAnim = 0.f;
+            return;
+        }
+        if (scn) {
+            auto scnName = scn->get().getName();
+            if (scnName != this->getName()) {
+                calcAnim = 0.f;
+                return;
+            }
+        }
+    }
+
+    if (isActive() && tab == MODULES && (modTab == SCRIPT || !searchTextBox.getText().empty())) {
+        std::lock_guard lock(marketMutex);
+        if (!marketStop.stop_requested()) {
+            if (!marketRequested) {
+                marketFetch =
+                    std::async(std::launch::async, &PluginManager::fetchPluginsFromMarket, marketStop.get_token());
+                marketRequested = true;
+            }
+            if (marketFetch.valid() && marketFetch.wait_for(0ms) == std::future_status::ready) {
+                marketPlugins = marketFetch.get();
+                shouldRebuildModLikes = true;
+            }
+        }
+    }
 
     if (shouldRebuildModLikes) {
         shouldRebuildModLikes = false;
@@ -123,12 +187,7 @@ void ClickGUI::onRender(Event&) {
     if (mods.empty() || (Latite::getModuleManager().size() != lastCount)) {
         lastCount = Latite::getModuleManager().size();
         mods.clear();
-        // TODO: fetch all market scripts
-
-        auto plugins = Latite::getPluginManager().fetchPluginsFromMarket();
-        marketScriptCount = plugins.size();
-
-        for (auto& plug : plugins) {
+        for (const auto& plug : marketPlugins) {
             ModuleLike container { plug.name, plug.desc, plug.id, plug.author, nullptr };
             container.isMarketScript = true;
             container.pluginAuthor = plug.author;
@@ -147,21 +206,6 @@ void ClickGUI::onRender(Event&) {
             }
             return false;
         });
-    }
-
-    {
-        auto scn = Latite::getScreenManager().getActiveScreen();
-        if (!isActive() && (calcAnim < 0.03f)) {
-            calcAnim = 0.f;
-            return;
-        }
-        if (scn) {
-            auto scnName = scn->get().getName();
-            if (scnName != this->getName()) {
-                calcAnim = 0.f;
-                return;
-            }
-        }
     }
 
     bool shouldArrow = true;
@@ -640,6 +684,7 @@ void ClickGUI::onRender(Event&) {
 
         // modules
         scrollMax = 0.f;
+        bool favoriteChanged = false;
 
         for (auto& modLikeRef : displayedModLikes) {
             auto& mod = modLikeRef.get();
@@ -676,6 +721,19 @@ void ClickGUI::onRender(Event&) {
                                                  modRect.left + togglePad + toggleWidth, modRect.bottom - togglePad }
                                        : RectF { modRect.right - togglePad - toggleWidth, modRect.top + togglePad,
                                                  modRect.right - togglePad, modRect.bottom - togglePad };
+
+                RectF favoriteRect {};
+                if (mod.mod) {
+                    const float favoriteWidth = modHeight * 0.56f;
+                    const float favoriteGap = modHeight * 0.10f;
+                    const float favoriteEdge = togglePad * 0.5f;
+                    const float favoriteLeft =
+                        rtl ? modRect.left + favoriteEdge : modRect.right - favoriteEdge - favoriteWidth;
+                    favoriteRect = { favoriteLeft, modRect.top, favoriteLeft + favoriteWidth, modRect.bottom };
+                    toggleRect = toggleRect.translate(rtl ? favoriteRect.right + favoriteGap - toggleRect.left
+                                                          : favoriteRect.left - favoriteGap - toggleRect.right,
+                                                      0.f);
+                }
 
                 // module settings calculations
                 dc.ctx->SetTarget(auxiliaryBitmap.Get());
@@ -730,7 +788,7 @@ void ClickGUI::onRender(Event&) {
 
                             if (resetRect.contains(cursorPos) && justClicked[0]) {
                                 mod.mod->settings->forEach([&](std::shared_ptr<Setting> set) {
-                                    *set->value = set->defaultValue;
+                                    if (set->name() != "favorite") *set->value = set->defaultValue;
                                     // std::visit([set](auto& obj) {
                                     //	static_assert(false, "");
                                     //	obj = std::get<std::remove_reference_t<decltype(obj)>>(set->defaultValue);
@@ -743,21 +801,18 @@ void ClickGUI::onRender(Event&) {
                         float padToSetting = 0.014184f * rect.getHeight();
 
                         modRectActual.bottom += padToSetting;
-                        mod.mod->settings->forEach([&](std::shared_ptr<Setting> set) {
-                            if (set->visible) {
-                                if (modRectActual.bottom <= rect.bottom) {
-                                    if (set->shouldRender(*mod.mod->settings.get())) {
-                                        float newY = drawSetting(set.get(), mod.mod->settings.get(),
-                                                                 { descTextRect.left, modRectActual.bottom }, dc,
-                                                                 descTextRect.getWidth(), 0.25f);
-                                        modRectActual.bottom =
-                                            (newY - modRectActual.bottom) > 2.f
-                                                ? (newY + setting_height_relative * rect.getHeight() * 1.6f)
-                                                : modRectActual.bottom;
-                                    }
-                                }
+                        // Buttons can add or remove settings while this list is being rendered.
+                        for (auto const& set : mod.mod->settings->snapshot()) {
+                            if (modRectActual.bottom > rect.bottom) break;
+                            if (!set->visible || !set->shouldRender(*mod.mod->settings)) continue;
+
+                            float newY = drawSetting(set.get(), mod.mod->settings.get(),
+                                                     { descTextRect.left, modRectActual.bottom }, dc,
+                                                     descTextRect.getWidth(), 0.25f);
+                            if (newY - modRectActual.bottom > 2.f) {
+                                modRectActual.bottom = newY + setting_height_relative * rect.getHeight() * 1.6f;
                             }
-                        });
+                        }
 
                         if (mod.mod->isHud() && static_cast<HUDModule*>(mod.mod.get())->isShowPreview()) {
                             auto rMod = static_cast<HUDModule*>(mod.mod.get());
@@ -912,7 +967,37 @@ void ClickGUI::onRender(Event&) {
                                               modRect.bottom - modRect.getHeight() * 0.4f };
                 // arrow
                 if (mod.mod) {
-                    if (this->shouldSelect(modRect, cursorPos) && !shouldSelect(toggleRect, cursorPos)) {
+                    const bool selectingFavorite = shouldSelect(favoriteRect, cursorPos);
+                    if (selectingFavorite && justClicked[0]) {
+                        mod.mod->setFavorite(!mod.mod->isFavorite());
+                        favoriteChanged = true;
+                        playClickSound();
+                    }
+                    const bool isFavorite = mod.mod->isFavorite();
+                    if (selectingFavorite) {
+                        setTooltip(LocalizeString::get(isFavorite ? "client.ui.clickGui.removeFavorite.desc"
+                                                                  : "client.ui.clickGui.addFavorite.desc"));
+                    }
+                    const auto favoriteColor = isFavorite ? d2d::Color::RGB(0xFF, 0xCE, 0x62)
+                                                          : d2d::Colors::WHITE.asAlpha(selectingFavorite ? 1.f : 0.62f);
+                    if (favoriteStar) {
+                        const float radius = modHeight * 0.24f;
+                        D2D1::Matrix3x2F transform;
+                        dc.ctx->GetTransform(&transform);
+                        dc.ctx->SetTransform(
+                            D2D1::Matrix3x2F::Scale(radius, radius) *
+                            D2D1::Matrix3x2F::Translation(favoriteRect.centerX(), favoriteRect.centerY()) * transform);
+                        dc.brush->SetColor(favoriteColor.get());
+                        if (isFavorite) {
+                            dc.ctx->FillGeometry(favoriteStar.Get(), dc.brush);
+                        } else {
+                            dc.ctx->DrawGeometry(favoriteStar.Get(), dc.brush, 0.14f);
+                        }
+                        dc.ctx->SetTransform(transform);
+                    }
+
+                    if (this->shouldSelect(modRect, cursorPos) && !shouldSelect(toggleRect, cursorPos) &&
+                        !selectingFavorite) {
                         if (justClicked[0]) {
                             mod.isExtended = !mod.isExtended;
                             // playClickSound();
@@ -1011,6 +1096,12 @@ void ClickGUI::onRender(Event&) {
             i++;
         }
 
+        if (favoriteChanged) {
+            // The cached rectangles will not match the reordered cards on the next frame.
+            for (auto& mod : mods)
+                mod.modRect.reset();
+        }
+
         dc.ctx->PopAxisAlignedClip();
 
         if (scrollMax > 0.f) {
@@ -1089,9 +1180,11 @@ void ClickGUI::onInit(Event&) {
     dc->CreateBitmap(bitmapSize, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, pixelFormat),
                      auxiliaryBitmap.GetAddressOf());
     dc->CreateEffect(CLSID_D2D1Composite, compositeEffect.GetAddressOf());
+    favoriteStar = createFavoriteStar(*Latite::getRenderer().getFactory());
 }
 
 void ClickGUI::onCleanup(Event&) {
+    favoriteStar.Reset();
     compositeEffect = nullptr;
     shadowBitmap = nullptr;
     auxiliaryBitmap = nullptr;
@@ -1229,7 +1322,12 @@ float ClickGUI::drawSetting(Setting* set, SettingGroup*, Vec2 const& pos, D2DUti
                 tb->setSelected(false);
         }
 
-        textVal.str = tb->getText();
+        auto text = tb->getText();
+        if (textVal.str != text) {
+            textVal.str = std::move(text);
+            set->update();
+            set->userUpdate();
+        }
         auto label = set->getDisplayName();
         rightRc.bottom = rightRc.top + dc.getMeasuredTextHeight(
                                            rightRc, label, Renderer::FontSelection::PrimarySemilight, textSize, 3.f);
@@ -2174,7 +2272,17 @@ void ClickGUI::drawColorPicker() {
     util::KeepInBounds(cPickerRect, { 0.f, 0.f, ss.width, ss.height });
 }
 
+void ClickGUI::stopMarketFetch() {
+    marketStop.request_stop();
+    std::lock_guard lock(marketMutex);
+    if (marketFetch.valid()) marketFetch.wait();
+}
+
 void ClickGUI::onEnable(bool ignoreAnims) {
+    {
+        std::lock_guard lock(marketMutex);
+        if (!marketFetch.valid() && marketPlugins.empty()) marketRequested = false;
+    }
     calcAnim = 0.f;
     if (ignoreAnims) calcAnim = 1.f;
     scroll = 0.f;

@@ -1,5 +1,6 @@
 #pragma once
 #include "client/config/Config.h"
+#include <atomic>
 
 class ConfigManager final : public Manager<Config> {
 public:
@@ -7,6 +8,8 @@ public:
     ~ConfigManager() = default;
 
     bool loadMaster();
+    [[nodiscard]] bool wasRecovered() const { return masterConfig->wasRecovered(); }
+    bool takeSaveFailure() { return saveFailed.exchange(false); }
 
     void applyLanguageConfig(std::string_view languageSettingName);
     void applyGlobalConfig();
@@ -19,6 +22,8 @@ public:
     std::filesystem::path getUserPath();
 
 private:
+    std::atomic<bool> saveFailed = false;
+    bool masterWritable = true;
     std::shared_ptr<Config> masterConfig;
     std::shared_ptr<Config> loadedConfig;
 

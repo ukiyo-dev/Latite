@@ -223,6 +223,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         MVSIG(MinecraftGame_onDeviceLost),
         MVSIG(RenderController_getOverlayColor),
         MVSIG(ScreenView_setupAndRender),
+        MVSIG(HudPlayerRenderer_render),
         MVSIG(MinecraftGame__update),
         MVSIG(AppPlatform_GameCorePC_pickImage),
         MVSIG(GpuInfo),
@@ -265,7 +266,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
 
     new (configMgrBuf) ConfigManager();
     if (!Latite::getConfigManager().loadMaster()) {
-        Logger::Fatal("Could not load master config!");
+        Logger::Warn("Could not load master config; automatic writes to this file are disabled.");
     } else {
         Logger::Info("Loaded master config");
     }
@@ -572,7 +573,7 @@ void Latite::threadsafeInit() {
 #elif defined(LATITE_DEBUG)
     auto ws = util::StrToWStr("Latite Client [DEBUG] " + gameVersion + " " + vstr + "/" + getBuildTimestamp());
 #else
-    auto ws = util::StrToWStr("Latite Client " + vstr);
+    auto ws = util::StrToWStr("Latite Community 26.70.1 | " + vstr);
 #endif
 
     SetWindowTextW(SDK::GameCore::get()->hwnd, ws.c_str());
@@ -585,6 +586,9 @@ void Latite::threadsafeInit() {
 
     Latite::getCommandManager().prefix = Latite::get().getCommandPrefix();
     Latite::getNotifications().push(LocalizeString::get("client.intro.welcome"));
+    if (Latite::getConfigManager().wasRecovered()) {
+        Latite::getNotifications().push(LocalizeString::get("client.config.recovered"));
+    }
     Latite::getNotifications().push(
         util::FormatWString(LocalizeString::get("client.intro.menubutton"),
                             { util::StrToWStr(util::KeyToString(Latite::get().getMenuKey().value)) }));
@@ -895,6 +899,9 @@ void Latite::onLanguageChanged() {
 }
 
 void Latite::onUpdate(Event& evGeneric) {
+    if (getConfigManager().takeSaveFailure()) {
+        getNotifications().push(LocalizeString::get("client.config.saveFailed"));
+    }
     auto& ev = reinterpret_cast<UpdateEvent&>(evGeneric);
     timings.update();
     auto now = std::chrono::system_clock::now();
@@ -1037,8 +1044,7 @@ void Latite::onRendererCleanup(Event& ev) {
 }
 
 void Latite::onSuspended(Event& ev) {
-    Latite::getConfigManager().saveCurrentConfig();
-    Logger::Info("Saved config");
+    if (Latite::getConfigManager().saveCurrentConfig()) Logger::Info("Saved config");
 }
 
 void Latite::onBobView(Event& ev) {
@@ -1097,7 +1103,7 @@ void Latite::onMouseRelease(Event& ev) {
 
 void Latite::loadLanguageConfig(std::shared_ptr<Setting> languageSetting) {
     this->getSettings().forEach([&](std::shared_ptr<Setting> set) {
-        if (set->name() == languageSetting->name()) {
+        if (set->name() == languageSetting->name() && set->value->index() == languageSetting->resolvedValue.index()) {
             std::visit(
                 [&](auto&& obj) {
                     *set->value = obj;
@@ -1111,7 +1117,7 @@ void Latite::loadLanguageConfig(std::shared_ptr<Setting> languageSetting) {
 void Latite::loadConfig(SettingGroup& gr) {
     gr.forEach([&](std::shared_ptr<Setting> set) {
         this->getSettings().forEach([&](std::shared_ptr<Setting> modSet) {
-            if (modSet->name() == set->name()) {
+            if (modSet->name() == set->name() && modSet->value->index() == set->resolvedValue.index()) {
                 std::visit(
                     [&](auto&& obj) {
                         *modSet->value = obj;

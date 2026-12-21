@@ -7,6 +7,7 @@
 #include <atomic>
 
 class TabList;
+class MovablePaperdoll;
 
 class ModuleManager final : public Listener, public Manager<Module> {
 public:
@@ -16,6 +17,7 @@ public:
     void shutdownForEject();
     [[nodiscard]] bool shouldListen() override { return !shuttingDown.load(std::memory_order_acquire); }
     [[nodiscard]] bool shouldHideModulesForTabList() const noexcept;
+    [[nodiscard]] MovablePaperdoll* getMovablePaperdoll() const noexcept { return paperdoll; }
 
     bool registerScriptModule(JsModule* mod) {
         for (auto& mod_ : items) {
@@ -66,4 +68,5 @@ public:
 private:
     std::atomic_bool shuttingDown = false;
     TabList* tabList = nullptr;
+    MovablePaperdoll* paperdoll = nullptr;
 };

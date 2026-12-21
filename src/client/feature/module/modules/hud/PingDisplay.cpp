@@ -1,43 +1,50 @@
 #include "pch.h"
 #include "PingDisplay.h"
-#include "mc/common/network/RemoteConnectorComposite.h"
-#include "client/event/events/AveragePingEvent.h"
 #include "client/event/Eventing.h"
+#include "client/event/events/LeaveGameEvent.h"
+#include "client/event/events/TickEvent.h"
+#include "mc/common/client/game/ClientInstance.h"
+#include "mc/common/network/PacketSender.h"
+#include "mc/common/network/RemoteConnectorComposite.h"
+#include "mc/common/world/Minecraft.h"
 
 PingDisplay::PingDisplay()
     : TextModule("PingDisplay", LocalizeString::get("client.textmodule.pingDisplay.name"),
                  LocalizeString::get("client.textmodule.pingDisplay.desc"), HUD) {
     this->suffix = TextValue(L" ms");
 
-    listen<AveragePingEvent>((EventListenerFunc)&PingDisplay::onAvgPing, true);
+    listen<TickEvent>(&PingDisplay::onTick);
+    listen<LeaveGameEvent>(&PingDisplay::onLeaveGame, true);
 }
 
-std::wstringstream PingDisplay::text(bool isDefault, bool inEditor) {
-    std::wstringstream wss;
-    int dPing = 0;
-
-    auto* connectionInfo = SDK::RemoteConnectorComposite::getConnectionInfo();
-    if (connectionInfo && !connectionInfo->hostIpAddress.empty()) {
-        bool found = false;
-
-        for (const auto& connection : SDK::ClientInstance::get()->packetSender->networkSystem->getConnections()) {
-            if (connection == nullptr || connection->shouldSkip || connection->networkPeer == nullptr) continue;
-
-            dPing = static_cast<int>(connection->networkPeer->getNetworkStatus().currentPing);
-            found = true;
-            break;
-        }
-
-        if (!found) dPing = ping;
+void PingDisplay::onTick(Event& ev) {
+    auto* level = static_cast<TickEvent&>(ev).getLevel();
+    auto* client = SDK::ClientInstance::get();
+    if (!level || !client || !client->minecraft || client->minecraft->getLevel() != level ||
+        !client->getLocalPlayer()) {
+        ping.store(0);
+        return;
     }
 
-    wss << dPing;
+    auto* sender = client->packetSender;
+    if (!sender || sender->mode != 0 || !sender->networkSystem) {
+        ping.store(0);
+        return;
+    }
 
-    return wss;
+    auto* info = SDK::RemoteConnectorComposite::getConnectionInfo();
+    if (!info || info->hostIpAddress.empty()) {
+        ping.store(0);
+        return;
+    }
+
+    auto* connection = sender->networkSystem->getClientConnection();
+    auto* peer = connection && !connection->shouldSkip ? connection->networkPeer : nullptr;
+    ping.store(peer ? static_cast<int>(peer->getNetworkStatus().currentPing) : 0);
 }
 
-void PingDisplay::onAvgPing(Event& evGeneric) {
-    AveragePingEvent& ev = static_cast<AveragePingEvent&>(evGeneric);
-
-    ping = ev.getPing();
+std::wstringstream PingDisplay::text(bool, bool) {
+    std::wstringstream wss;
+    wss << ping.load();
+    return wss;
 }

@@ -11,10 +11,9 @@ public:
 
     void onRenderLayer(Event& ev);
 
+    [[nodiscard]] bool isAlwaysShow() const { return std::get<BoolValue>(alwaysShow).value; }
+    [[nodiscard]] SDK::UIControl makeRenderControl(float guiScale) const;
+
 private:
     ValueType alwaysShow = BoolValue(false);
-    SDK::UIControl* hudPlayer;
-
-    Vec2 newPos = {};
-    Vec2 newSize = {};
 };

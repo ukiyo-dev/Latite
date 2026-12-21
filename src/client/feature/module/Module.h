@@ -45,6 +45,9 @@ public:
 
             settings->addSetting(set);
         }
+        auto star = addSetting("favorite", LocalizeString::get("client.module.props.favorite.name"),
+                               LocalizeString::get("client.ui.clickGui.addFavorite.desc"), favorite);
+        star->visible = false;
         if (keybind != 1) {
             auto set = std::make_shared<Setting>("key", LocalizeString::get("client.module.props.key.name"),
                                                  LocalizeString::get("client.module.props.key.desc"));
@@ -90,6 +93,8 @@ public:
 
     [[nodiscard]] KeyValue getKeybind() { return std::get<KeyValue>(key); }
     [[nodiscard]] bool isEnabled() { return std::get<BoolValue>(enabled); };
+    [[nodiscard]] bool isFavorite() const { return std::get<BoolValue>(favorite).value; }
+    void setFavorite(bool value) { std::get<BoolValue>(favorite).value = value; }
     [[nodiscard]] bool isHud() const { return hud; };
     [[nodiscard]] bool isTextual() const { return textual; };
     [[nodiscard]] bool isVisible() const { return visible; };
@@ -185,6 +190,7 @@ protected:
     std::wstring description, displayName;
     std::optional<std::string> descriptionKey;
     std::optional<std::string> displayNameKey;
+    ValueType favorite = BoolValue(false);
     ValueType enabled = BoolValue(false);
     ValueType key = KeyValue(0);
     bool visible;

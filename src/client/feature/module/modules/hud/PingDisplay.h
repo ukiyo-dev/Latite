@@ -1,5 +1,6 @@
 #pragma once
 #include "../../TextModule.h"
+#include <atomic>
 
 class PingDisplay : public TextModule {
 public:
@@ -7,8 +8,11 @@ public:
 
     std::wstringstream text(bool isDefault, bool inEditor) override;
 
-    void onAvgPing(Event& ev);
+    void onDisable() override { ping.store(0); }
 
 private:
-    int ping = 0;
+    void onTick(Event& ev);
+    void onLeaveGame(Event&) { ping.store(0); }
+
+    std::atomic<int> ping { 0 };
 };

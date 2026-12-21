@@ -3,6 +3,7 @@
 #include "client/manager/Manager.h"
 #include "client/event/Listener.h"
 #include <queue>
+#include <stop_token>
 #include <variant>
 
 class PluginManager final : public Listener {
@@ -36,7 +37,7 @@ public:
         std::string id;
         std::wstring name, author, version, desc;
     };
-    std::vector<PluginInfo> fetchPluginsFromMarket();
+    static std::vector<PluginInfo> fetchPluginsFromMarket(std::stop_token stop);
     std::vector<PluginInfo> fetchPlugins();
 
     void init();

@@ -9,6 +9,8 @@ namespace SDK {
 
         int getPlayerViewPerspective();
 
+        [[nodiscard]] bool getHideHud() { return memory::callVirtual<bool>(this, 0x5D); }
+
         bool getVsync() {
             auto it = std::find_if(options.begin(), options.end(), [](std::unique_ptr<Option>& option) {
                 if (option && option->impl->id == OptionID::Vsync) {

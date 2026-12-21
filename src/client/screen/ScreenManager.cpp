@@ -37,6 +37,7 @@ void ScreenManager::exitCurrentScreen() {
 
 void ScreenManager::shutdownForEject() {
     if (shuttingDown.exchange(true, std::memory_order_acq_rel)) return;
+    get<ClickGUI>().stopMarketFetch();
     exitCurrentScreen();
 }
 

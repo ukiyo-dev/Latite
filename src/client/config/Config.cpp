@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Config.h"
+#include "ConfigFile.h"
 #include <nlohmann/json.hpp>
 
 using nlohmann::json;
@@ -9,55 +10,44 @@ Config::Config(std::filesystem::path path)
 }
 
 std::optional<errno_t> Config::load() {
-    std::ifstream ifs;
-    ifs.open(path);
-    if (ifs.fail()) {
-        if (errno != ENOENT) {
-            return errno;
-        }
-        std::ofstream ofs;
-        ofs.open(path);
-        ofs << "{}";
-        ofs.close();
-        return load();
+    out.clear();
+    recovered = false;
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        if (errno == ENOENT) return std::nullopt;
+        return errno ? errno : EIO;
     }
-
-    json obj = {};
-
     try {
-        obj = json::parse(ifs);
-    } catch (json::parse_error& e) {
-        Logger::Fatal("Config loading error: {}", e.what());
-        return 0;
-    }
-
-    if (obj["settings"].is_array()) {
-        for (auto& objc : obj["settings"]) {
-            addGroup(objc);
+        const auto obj = json::parse(input);
+        if (input.bad()) return EIO;
+        if (obj.is_object() && obj.empty()) return std::nullopt;
+        for (const auto& group : obj.at("settings").get_ref<const json::array_t&>()) {
+            addGroup(group);
         }
+        return std::nullopt;
+    } catch (const json::exception& error) {
+        out.clear();
+        Logger::Warn("Invalid settings in {}: {}", path.filename().string(), error.what());
+        if (input.bad()) return EIO;
+        input.close();
+        if (!configFile::backup(path)) return EACCES;
+        recovered = true;
+        return EINVAL;
     }
-    return std::nullopt;
 }
 
 void Config::addGroup(nlohmann::json obj) {
-    if (obj["name"].is_string()) {
-        auto group = std::make_shared<SettingGroup>(obj["name"].get<std::string>());
-        // ...
-        if (obj["settings"].is_array()) {
-            for (auto& set : obj["settings"]) {
-                if (set["type"].is_number()) {
-                    addSetting(*group.get(), set);
-                }
-            }
-        }
-        out.push_back(group);
+    auto group = std::make_shared<SettingGroup>(obj.at("name").get<std::string>());
+    for (auto& setting : obj.at("settings").get_ref<json::array_t&>()) {
+        addSetting(*group, setting);
     }
+    out.push_back(std::move(group));
 }
 
 void Config::addSetting(SettingGroup& group, nlohmann::json& obj) {
-    auto set = std::make_shared<Setting>(obj["name"].get<std::string>(), L"", L"");
-    auto jVal = obj["value"];
-    auto type = obj["type"].get<int>();
+    auto set = std::make_shared<Setting>(obj.at("name").get<std::string>(), L"", L"");
+    auto jVal = obj.at("value");
+    auto type = obj.at("type").get<int>();
 
     // TODO: I think I need to do some metaprogramming magic instead of a spooky switch statement
 
@@ -106,13 +96,13 @@ std::optional<errno_t> Config::save(std::vector<SettingGroup*> list) {
         jout["settings"].push_back(js);
     }
 
-    std::ofstream ofs;
-    ofs.open(this->path);
-    if (!ofs.fail()) {
-        ofs << std::setw(4) << jout;
+    try {
+        if (auto error = configFile::replace(path, jout.dump(4))) return error;
         return std::nullopt;
+    } catch (const json::exception& error) {
+        Logger::Warn("Could not serialize settings: {}", error.what());
+        return EINVAL;
     }
-    return errno;
 }
 
 void Config::saveGroup(SettingGroup& group, json& j) {

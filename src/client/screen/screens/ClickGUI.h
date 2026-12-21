@@ -3,6 +3,9 @@
 #include "../../render/asset/Asset.h"
 #include "client/screen/TextBox.h"
 #include "client/localization/LocalizeString.h"
+#include "client/script/PluginManager.h"
+#include <future>
+#include <mutex>
 #include <memory>
 #include <array>
 #include <map>
@@ -11,6 +14,7 @@
 class ClickGUI : public Screen {
 public:
     ClickGUI();
+    void stopMarketFetch();
 
     void onRender(class Event& ev);
     void onCleanup(Event& ev);
@@ -72,6 +76,7 @@ private:
     TextBox searchTextBox {};
     std::vector<TextBox> pickerTextBoxes {};
 
+    ComPtr<ID2D1PathGeometry> favoriteStar;
     ComPtr<ID2D1Bitmap1> shadowBitmap;
     ComPtr<ID2D1Bitmap1> auxiliaryBitmap;
     ComPtr<ID2D1Bitmap1> modHoverBitmap;
@@ -108,13 +113,7 @@ private:
         Color toggleColorOff = d2d::Color::RGB(0x63, 0x63, 0x63);
         std::optional<d2d::Rect> modRect = std::nullopt;
 
-        static bool isLess(ModuleLike const& a, ModuleLike const& b) {
-            if (a.isMarketScript && !b.isMarketScript) {
-                return true;
-            }
-
-            return a.name < b.name;
-        }
+        static bool isLess(ModuleLike const& a, ModuleLike const& b);
     };
 
     std::map<Setting*, std::shared_ptr<TextBox>> settingBoxes = {};
@@ -134,6 +133,11 @@ private:
     float scroll = 0.f;
     float lerpScroll = 0.f;
     float scrollbarDragOffset = 0.f;
+    std::mutex marketMutex;
+    std::stop_source marketStop;
+    std::future<std::vector<PluginManager::PluginInfo>> marketFetch;
+    std::vector<PluginManager::PluginInfo> marketPlugins;
+    bool marketRequested = false;
     bool shouldRebuildModLikes = false;
     bool draggingScrollbar = false;
     std::wstring lastModuleSearch;

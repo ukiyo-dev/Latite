@@ -270,13 +270,13 @@ std::expected<void, std::string> PluginManager::installScript(std::string const&
     return std::unexpected("Could not find script " + inName);
 }
 
-std::vector<PluginManager::PluginInfo> PluginManager::fetchPluginsFromMarket() {
+std::vector<PluginManager::PluginInfo> PluginManager::fetchPluginsFromMarket(std::stop_token stop) {
     std::vector<PluginInfo> list = {};
 
     std::wstring registry = L"https://raw.githubusercontent.com/LatiteScripting/Scripts/master/Plugins";
     auto index = http::request(L"GET", registry + L"/plugins.json");
     if (!index) {
-        Latite::getClientMessageQueue().push(index.error());
+        Logger::Warn("Cannot load script list: {}", index.error());
         return list;
     }
     if (index->status != 200) return list;
@@ -296,6 +296,7 @@ std::vector<PluginManager::PluginInfo> PluginManager::fetchPluginsFromMarket() {
     auto& arr = scriptsJson["plugins"];
 
     for (auto& plug : arr) {
+        if (stop.stop_requested()) break;
         if (!plug.is_object() || !plug.contains("name") || !plug["name"].is_string()) continue;
 
         std::string id = plug["name"].get<std::string>();

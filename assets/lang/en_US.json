@@ -733,6 +733,15 @@
         "client.commands.plugin.unload.unknownPlugin.name": "Unknown plugin {}",
         "client.commands.plugin.startup.name": "Successfully moved plugin folder {} to startup.",
         "client.commands.plugin.startup.error.name": "Cannot find plugin {}",
-        "client.commands.plugin.install.name": "Plugin installed. Do &7{}plugin load &7{}&r to run the plugin.\nThis plugin will load every time you load Minecraft."
+        "client.commands.plugin.install.name": "Plugin installed. Do &7{}plugin load &7{}&r to run the plugin.\nThis plugin will load every time you load Minecraft.",
+        "client.ui.clickGui.addFavorite.desc": "Pin this module to the top.",
+        "client.ui.clickGui.removeFavorite.desc": "Remove from favorites.",
+        "client.module.props.favorite.name": "Favorite",
+        "client.textmodule.jitterDisplay.name": "Jitter",
+        "client.textmodule.jitterDisplay.desc": "Estimates variation in packet arrival intervals.",
+        "client.module.functionKeyBlocker.name": "Function Key Blocker",
+        "client.module.functionKeyBlocker.desc": "Blocks F1–F12 during gameplay, except F11 and the menu and module keys.",
+        "client.config.saveFailed": "Could not save settings. Check file permissions and free space.",
+        "client.config.recovered": "Damaged settings backed up. Defaults are active."
     }
 }

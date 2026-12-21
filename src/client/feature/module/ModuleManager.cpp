@@ -35,6 +35,8 @@
 #include "modules/hud/CPSCounter.h"
 #include "modules/hud/ServerDisplay.h"
 #include "modules/hud/PingDisplay.h"
+#include "modules/hud/JitterDisplay.h"
+#include "modules/game/FunctionKeyBlocker.h"
 #include "modules/hud/SpeedDisplay.h"
 #include "modules/hud/Clock.h"
 #include "modules/hud/BowIndicator.h"
@@ -72,6 +74,8 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<CPSCounter>());
     this->items.push_back(std::make_shared<ServerDisplay>());
     this->items.push_back(std::make_shared<PingDisplay>());
+    this->items.push_back(std::make_shared<JitterDisplay>());
+    this->items.push_back(std::make_shared<FunctionKeyBlocker>());
     this->items.push_back(std::make_shared<SpeedDisplay>());
     this->items.push_back(std::make_shared<ToggleSprintSneak>());
     this->items.push_back(std::make_shared<Clock>());
@@ -88,7 +92,9 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<BehindYou>());
     this->items.push_back(std::make_shared<ChunkBorders>());
     this->items.push_back(std::make_shared<ArmorHUD>());
-    this->items.push_back(std::make_shared<MovablePaperdoll>());
+    auto paperdollModule = std::make_shared<MovablePaperdoll>();
+    paperdoll = paperdollModule.get();
+    this->items.push_back(std::move(paperdollModule));
     this->items.push_back(std::make_shared<Hitboxes>());
     this->items.push_back(std::make_shared<BlockOutline>());
     this->items.push_back(std::make_shared<MovableScoreboard>());

@@ -117,17 +117,18 @@ void HUDEditor::onRender(Event& ev) {
 void HUDEditor::onClick(Event& evGeneric) {
     auto& ev = reinterpret_cast<ClickEvent&>(evGeneric);
 
-    if (ev.getMouseButton() == 4) {
-        ev.setCancelled();
-    }
+    if (ev.getMouseButton() == 4) ev.setCancelled();
+    if (!ev.isDown()) return;
 
+    bool handled = false;
     Latite::getModuleManager().forEach([&](std::shared_ptr<Module> mod) {
-        if (!mod->isHud()) return;
+        if (handled || !mod->isHud() || !mod->isEnabled()) return;
         auto hudMod = reinterpret_cast<HUDModule*>(mod.get());
 
         if (!hudMod->isActive()) return;
 
         if (!shouldSelect(hudMod->getRect(), SDK::ClientInstance::get()->cursorPos)) return;
+        handled = true;
         ev.setCancelled(true);
 
         if (ev.getMouseButton() == 4) {
@@ -138,7 +139,6 @@ void HUDEditor::onClick(Event& evGeneric) {
             hudMod->setEnabled(false);
         } else if (ev.getMouseButton() == 2) {
             Latite::getScreenManager().get<ClickGUI>().jumpToModule(hudMod->name());
-            close();
             Latite::getScreenManager().showScreen<ClickGUI>(true);
         } else {
             ev.setCancelled(false);
@@ -652,32 +652,9 @@ void HUDEditor::keepModulesInBounds(Vec2 const& ss) {
             d2d::Rect rc = rMod->getRect();
             Vec2 modPos = rc.getPos();
 
-            if (rc.left < 0) {
-                rMod->setPos({ 0.f, modPos.y });
-            }
-
-            if (rc.top < 0) {
-                rMod->setPos({ modPos.x, 0.f });
-            }
-
-            if (rc.right > ss.x) {
-                rMod->setPos({ ss.x - rc.getWidth(), modPos.y });
-            }
-
-            if (rc.bottom > ss.y) {
-                rMod->setPos({ modPos.x, ss.y - rc.getHeight() });
-            }
-
-            auto round2 = [](float& f) {
-                f = std::round(f);
-            };
-
-            // auto oPos = rc.getPos();
-            // round2(rc.left);
-            // round2(rc.top);
-            // round2(rc.right);
-            // round2(rc.bottom);
-            // rMod->setRect(rc);
+            const float x = std::clamp(modPos.x, 0.f, std::max(0.f, ss.x - rc.getWidth()));
+            const float y = std::clamp(modPos.y, 0.f, std::max(0.f, ss.y - rc.getHeight()));
+            if (x != modPos.x || y != modPos.y) rMod->setPos({ x, y });
         }
         return false;
     });

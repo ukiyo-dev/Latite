@@ -18,6 +18,8 @@ public:
         }
     }
 
+    [[nodiscard]] auto snapshot() const { return settings; }
+
     [[nodiscard]] size_t size() { return settings.size(); }
 
     inline void addSetting(std::shared_ptr<Setting> set) { settings.push_back(set); }

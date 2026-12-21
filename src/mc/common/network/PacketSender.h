@@ -14,5 +14,6 @@ namespace SDK {
         virtual void sendToServer(Packet* pkt) = 0;
 
         CLASS_FIELD(NetworkSystem*, networkSystem, 0x20);
+        CLASS_FIELD(uint8_t, mode, 0x28);
     };
 }

@@ -272,6 +272,15 @@ public:
         "ActorRenderDispatcher::render"
     }; // "No renderer found - have you set the entity's description:identifier correctly?"
 
+    inline static SigImpl HudPlayerRenderer_render {
+        [](memory::signature_store& store, uintptr_t) -> uintptr_t {
+            const uintptr_t vtable = store.deref(10);
+            return vtable ? *reinterpret_cast<const uintptr_t*>(vtable + 0x80) : 0;
+        },
+        "C7 46 18 00 00 80 3F 48 8D 0D ? ? ? ? 48 89 4E 10 66 0F EF C0 F3 0F 7F 46 20 F3 0F 7F 46 30"_sig,
+        "HudPlayerRenderer::render"
+    };
+
     inline static SigImpl MolangVariable__findOrAddVariableIndex {
         [](memory::signature_store&, uintptr_t res) {
             return res;
